@@ -29,15 +29,15 @@ Positions from `GET /v1/positions` are mapped by coin ticker (the upper-case par
 
 The desired notional change is `delta * equity`, where `delta = targetW - curW` is a signed weight change (e.g. going from flat to `+4.0` on `$1000` equity means `$4000` of buys). Rather than sending one large market order, the bot loops while `Math.abs(remaining) >= MIN_TRADE_USD = 25` and fewer than `MAX_ORDERS_PER_CYCLE = 24` orders have been sent in the cycle:
 
-- `chunk = Math.min(Math.abs(remaining), MAX_CHUNK_FRAC * equity)` with `MAX_CHUNK_FRAC = 0.24`, keeping every single order below the venue's 25% per-order cap.
+- `chunk = Math.min(Math.abs(remaining), MAX_CHUNK_FRAC * equity)` with `MAX_CHUNK_FRAC = 0.12`, keeping every single order below the venue's 25% per-order cap.
 - `fiveSig(chunk)` rounds the chunk to five significant figures and returns a plain decimal string for the `notional` field; if that string is below `$25`, the loop stops.
 - `side` is `buy` when `remaining > 0`, otherwise `sell`, and `remaining` is reduced by the signed amount actually sent.
 
-So a full 4x entry takes roughly 17 orders at 24% of equity each (`4 / 0.24 ≈ 16.7`), which spreads market impact and stays within per-order and per-cycle limits. Closing orders use the exact absolute `qtyText` of the position with `qty`, not `notional`, so the full holding is liquidated.
+So a full 4x entry takes roughly 34 orders at 12% of equity each (`4 / 0.12 ≈ 33.4`), which spreads market impact and stays within per-order and per-cycle limits. Closing orders use the exact absolute `qtyText` of the position with `qty`, not `notional`, so the full holding is liquidated.
 
 Every order includes `asset_class: 'crypto'`, `type: 'market'`, `time_in_force: 'gtc'`, plus `symbol`, `side`, and either `notional` or `qty`. Polling defaults to `POLL_SEC = Math.max(60, Number(process.env.POLL_INTERVAL_SEC || 60))`: the bot wakes once a minute, so an open position is topped up or cut quickly, while the hourly candle scores are cached per UTC hour (`signalCache.hourKey`) and refetched only when the hour rolls over.
 
-The venue refuses orders that exceed a per-minute volume cap: orders to buy one market count together for a minute and are capped at 10% of that market's traded volume over the previous minute (or the size resting in the order book, whichever is larger). At four times equity a single minute can therefore only build part of the position, and a `volume_cap` refusal is logged and left for the next minute's cycle to retry. Because `REBALANCE_BAND = 0.2` compares the current signed weight with the 4.0 target, every minute's cycle keeps buying chunks of at most `MAX_CHUNK_FRAC = 0.24` of equity until the whole target is filled; the same logic unwinds a closed position over as many minutes as the cap requires.
+The venue refuses orders that exceed a per-minute volume cap: orders to buy one market count together for a minute and are capped at 10% of that market's traded volume over the previous minute (or the size resting in the order book, whichever is larger). At four times equity a single minute can therefore only build part of the position, and a `volume_cap` refusal is logged and left for the next minute's cycle to retry. Because `REBALANCE_BAND = 0.2` compares the current signed weight with the 4.0 target, every minute's cycle keeps buying chunks of at most `MAX_CHUNK_FRAC = 0.12` of equity until the whole target is filled; the same logic unwinds a closed position over as many minutes as the cap requires.
 
 ## Daily gain bank and daily loss stop
 
