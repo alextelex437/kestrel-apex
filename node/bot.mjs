@@ -20,7 +20,7 @@ const MIN_TRADE_USD = 25;
 const MAX_ORDERS_PER_CYCLE = 24;
 const REBALANCE_BAND = 0.2; // only rebalance the held coin when |target - current| weight is at least this
 const HTTP_TIMEOUT_MS = 15000;
-const POLL_SEC = Math.max(60, Number(process.env.POLL_INTERVAL_SEC || 900));
+const POLL_SEC = Math.max(60, Number(process.env.POLL_INTERVAL_SEC || 60));
 
 function clamp(x, lo, hi) {
   return Math.min(hi, Math.max(lo, x));
@@ -194,7 +194,7 @@ function saveState(path, state) {
   renameSync(tmp, path);
 }
 
-async function tradeCycle({ client, state, statePath, commit8, log, dryRun }) {
+async function tradeCycle({ client, state, statePath, commit8, log, dryRun, signalCache }) {
   const nowMs = Date.now();
   const dayKey = Math.floor(nowMs / 86400000);
 
@@ -224,15 +224,26 @@ async function tradeCycle({ client, state, statePath, commit8, log, dryRun }) {
 
   const held = heldBySymbol(await client.positions(), equity);
 
-  const scores = [];
-  for (const coin of UNIVERSE) {
-    try {
-      const closes = await hourlyCloses(coin, nowMs);
-      const z = trendScore(closes);
-      if (Number.isFinite(z)) scores.push({ coin, z });
-    } catch (err) {
-      log(`skip ${coin}: ${err instanceof Error ? err.message : String(err)}`);
+  // Hourly candles only change once an hour: reuse the previous scores within the same UTC hour.
+  const hourKey = Math.floor(nowMs / 3600000);
+  if (!signalCache || signalCache.hourKey !== hourKey || !Array.isArray(signalCache.scores)) {
+    const fresh = [];
+    for (const coin of UNIVERSE) {
+      try {
+        const closes = await hourlyCloses(coin, nowMs);
+        const z = trendScore(closes);
+        if (Number.isFinite(z)) fresh.push({ coin, z });
+      } catch (err) {
+        log(`skip ${coin}: ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
+    if (signalCache && fresh.length > 0) {
+      signalCache.hourKey = hourKey;
+      signalCache.scores = fresh;
+    }
+    var scores = fresh;
+  } else {
+    var scores = signalCache.scores;
   }
   scores.sort((a, b) => Math.abs(b.z) - Math.abs(a.z));
   const best = scores[0] ?? null;
@@ -362,9 +373,10 @@ async function main() {
   log(`Kestrel Apex starting (api=${API_BASE}, commit8=${commit8}, dryRun=${dryRun}, pollSec=${POLL_SEC}, state=${statePath})`);
 
   const runOnce = process.env.ONCE === '1';
+  const signalCache = { hourKey: -1, scores: null };
   while (true) {
     try {
-      await tradeCycle({ client, state, statePath, commit8, log, dryRun });
+      await tradeCycle({ client, state, statePath, commit8, log, dryRun, signalCache });
     } catch (err) {
       log(`cycle error: ${err instanceof Error ? err.message : String(err)}`);
     }

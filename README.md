@@ -43,7 +43,7 @@ Environment variables:
 | `PREDICTED_API_URL` or `CT_API_URL` | predicted.gg API base URL | `https://api.predicted.gg` |
 | `HL_INFO_URL` | Hyperliquid `/info` endpoint for `candleSnapshot` | `https://api.hyperliquid.xyz/info` |
 | `BOT_STATE` | Path to the JSON state file | `./bot-state.json` beside `bot.mjs` |
-| `POLL_INTERVAL_SEC` | Seconds between cycles (minimum 60) | `900` |
+| `POLL_INTERVAL_SEC` | Seconds between cycles (minimum 60) | `60` |
 | `DRY_RUN` | Set to `1` to log orders without sending them; no API key needed | unset |
 | `ONCE` | Set to `1` to run one cycle and exit | unset |
 
